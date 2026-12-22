@@ -54,6 +54,15 @@
   .note{background:#fef9c3;border:2px solid #fde047;border-radius:14px;padding:clamp(4px,1vh,8px) 12px;font-size:clamp(18px,2.6vh,21px);font-weight:900;text-align:center}
   .choices.three .choice{font-size:clamp(15px,2.2vh,18px);padding:4px 6px;gap:5px;min-height:clamp(48px,7vh,60px)}
   .choices.three .choice .dot{width:18px;height:18px}
+  .wcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(4px,1.2vh,12px);width:100%;
+         border:3px solid var(--ink);border-radius:24px;background:#fff;padding:12px;text-align:center}
+  .wcard:active{background:var(--soft)}
+  .wcard.done{border-color:var(--green);background:#f0fdf4}
+  .wc-t{font-size:clamp(34px,6vh,46px);font-weight:900;line-height:1}
+  .wc-n{font-size:clamp(16px,2.4vh,19px);font-weight:700;color:var(--muted);line-height:1.3}
+  .wc-st{font-size:clamp(18px,2.7vh,21px);font-weight:900;background:var(--soft);border-radius:999px;padding:5px 16px}
+  .wc-st.go{background:var(--blue-soft);color:#1d4ed8}
+  .wc-st.done{background:var(--green);color:#fff}
   .section-label{font-size:18px;color:var(--muted);font-weight:800;margin:0 2px}
   .st-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:8px}
   .st-item{display:flex;align-items:center;gap:10px;width:100%;height:100%;min-height:0;padding:6px 10px;
@@ -183,7 +192,7 @@
         {n:"משיכה בפולי עליון", c:"פולי עליון", r:"10-12", s:2, w:["20"+KG], img:"d_lat"}
       ]},
       {name:"רגליים", ex:[
-        {n:"עלייה על מדרגה (Step Up)", c:"עלייה על מדרגה", m:"15", r:"10-12", s:3, w:["6"+KG], note:"עם קטלבל", img:"d_step"},
+        {n:"עלייה על מדרגה (Step Up)", c:"עלייה על מדרגה", r:"10-12", s:3, w:["5"+KG], note:"עם קטלבל", img:"d_step"},
         {n:"סקוואט עם פלטה קטנה על הספסל", c:"סקוואט על הספסל", r:"10-12", s:2, w:["8"+KG], note:"לשמור על גב ניטרלי", img:"d_squat"}
       ]},
       {name:"כתפיים", ex:[
@@ -217,6 +226,7 @@
     return r2;
   }
   useWorkout(root.w || 0);
+  root.pick = (st.screen !== "ex");
   function save(){ try{ localStorage.setItem(KEY, JSON.stringify(root)); }catch(e){} }
   function isDone(i){ return st.done.indexOf(i) > -1; }
   function doneCount(){ return st.done.length; }
@@ -303,6 +313,33 @@
     return '<button class="st-item '+c+'" '+attr+'="'+i+'">'+lead+'<span class="txt">'+label+tag+'</span>'+state+'</button>';
   }
 
+  function pickView(){
+    var h = '<div class="screen">'+
+      '<div class="fixed"><h1 class="home-title">האימון של רוברט</h1>'+
+      '<p class="home-sub">בחר אימון:</p></div>';
+    WORKOUTS.forEach(function(W,k){
+      var s = root.ws[k], n = W.stations.length, d = s.done.length;
+      var started = d > 0 || Object.keys(s.choice).length > 0;
+      var status = d === n ? '<span class="wc-st done">הושלם ✓</span>' :
+                   (started ? '<span class="wc-st go">בוצעו '+d+'/'+n+' · המשך</span>' : '<span class="wc-st">'+n+' תחנות</span>');
+      var names = W.stations.map(function(S){ return esc(S.name); }).join(' · ');
+      h += '<button class="wcard grow'+(d===n?' done':'')+'" data-w="'+k+'">'+
+           '<span class="wc-t">'+esc(W.title)+'</span>'+
+           '<span class="wc-n">'+names+'</span>'+ status +
+           '</button>';
+    });
+    h += '</div>';
+    app.innerHTML = h;
+    app.querySelectorAll("[data-w]").forEach(function(b){
+      b.onclick = function(){
+        useWorkout(+b.getAttribute("data-w")); root.pick = false;
+        if(st.screen !== "fin") st.screen = "home";
+        save(); render();
+      };
+    });
+  }
+  function goPick(){ root.pick = true; if(st.screen === "ex") st.screen = "home"; save(); render(); }
+
   function tabsHTML(){
     var h = '<div class="tabs fixed" role="tablist">';
     WORKOUTS.forEach(function(W,k){
@@ -318,8 +355,8 @@
     var grid = '';
     for(var i=0;i<N;i++) grid += itemHTML(i, "data-st");
     var h = '<div class="screen">'+
-      '<div class="fixed"><h1 class="home-title">האימון של רוברט</h1>'+
-      '</div>'+ tabsHTML() +
+      '<div class="topbar fixed"><button class="back" id="b-pick"><span aria-hidden="true">→</span> אימונים</button></div>'+
+      '<h1 class="home-title fixed">'+esc(WORKOUTS[root.w].title)+'</h1>'+
       '<div class="rest fixed">'+TIMER+'<span>מנוחה: 90 שניות בין סטים</span></div>';
     if(prog){
       h += '<div class="fixed" style="font-size:19px;font-weight:800">'+progLabel()+'</div>'+ barHTML() +
@@ -337,9 +374,7 @@
       if(i === null){ st.screen="fin"; save(); render(); } else { st.hist=[]; go(i,false); }
     });
     bind("b-reset", askReset);
-    app.querySelectorAll("[data-w]").forEach(function(b){
-      b.onclick = function(){ var k = +b.getAttribute("data-w"); if(k===root.w) return; useWorkout(k); st.screen = "home"; save(); render(); };
-    });
+    bind("b-pick", goPick);
     app.querySelectorAll("[data-st]").forEach(function(b){
       b.onclick = function(){ st.hist=[]; go(+b.getAttribute("data-st"), false); };
     });
@@ -410,10 +445,10 @@
       '<div class="fin-count fixed">'+N+' מתוך '+N+' תחנות הושלמו</div>'+
       '<ul class="sum grow">'+items+'</ul>'+
       '<button class="btn btn-green fixed" id="b-again">אפס והתחל מחדש</button>'+
-      '<button class="link fixed" id="b-fhome">למסך הפתיחה</button>'+
+      '<button class="link fixed" id="b-fhome">לבחירת אימון</button>'+
       '</div>';
     bind("b-again", resetAll);
-    bind("b-fhome", goHome);
+    bind("b-fhome", goPick);
   }
 
   /* ---------- layers ---------- */
@@ -457,7 +492,8 @@
   function render(){
     if(st.screen === "ex" && (st.cur === null || !STATIONS[st.cur])) st.screen = "home";
     if(st.screen === "fin" && doneCount() < N) st.screen = "home";
-    if(st.screen === "ex") exView();
+    if(root.pick) pickView();
+    else if(st.screen === "ex") exView();
     else if(st.screen === "fin") finView();
     else homeView();
     syncWake();
