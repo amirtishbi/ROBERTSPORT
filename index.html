@@ -71,6 +71,17 @@
   .cal-h{display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;color:var(--muted);min-height:0}
   .cal-d{border-radius:12px;background:#f8fafc;border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;overflow:hidden}
   .cal-d.empty{background:none;border:none}
+  .cal-d{font-family:inherit;color:inherit;padding:0}
+  .cal-d.future{opacity:.45}
+  .cal-hint{text-align:center;font-size:clamp(15px,2.3vh,18px);font-weight:700;color:var(--muted)}
+  .btn-cal{background:var(--blue);color:#fff;box-shadow:0 5px 14px rgba(37,99,235,.3);flex-direction:column;gap:0;line-height:1.15;min-height:clamp(64px,10vh,84px)}
+  .btn-cal .calbtn-t{display:flex;align-items:center;gap:10px;font-size:clamp(23px,3.6vh,28px);font-weight:900}
+  .btn-cal .calbtn-s{font-size:clamp(15px,2.2vh,18px);font-weight:700;opacity:.9}
+  .day-q{text-align:center;font-size:20px;font-weight:800;color:var(--muted);margin:-8px 0 14px}
+  .day-tg{display:flex;align-items:center;gap:14px;min-height:64px;border:3px solid #cbd5e1;border-radius:16px;padding:8px 16px;font-size:24px;font-weight:900;background:#fff}
+  .day-tg.on{border-color:var(--green);background:#f0fdf4}
+  .tg-box{width:38px;height:38px;border-radius:10px;border:3px solid #94a3b8;display:flex;align-items:center;justify-content:center}
+  .day-tg.on .tg-box{background:var(--green);border-color:var(--green)}
   .cal-n{font-size:clamp(17px,2.8vh,22px);font-weight:900;line-height:1}
   .cal-d.on{background:var(--green);border-color:var(--green);color:#fff}
   .cal-w{font-size:clamp(11px,1.8vh,14px);font-weight:800;line-height:1.1;text-align:center;margin-top:2px}
@@ -341,7 +352,7 @@
            '<span class="wc-n">'+names+'</span>'+ status +
            '</button>';
     });
-    h += '<button class="btn btn-outline fixed" id="b-cal"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg> היומן שלי'+(monthCount(new Date())?' · '+monthCount(new Date())+' אימונים החודש':'')+'</button>';
+    h += '<button class="btn btn-cal fixed" id="b-cal"><span class="calbtn-t"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg> היומן שלי</span><span class="calbtn-s">'+(monthCount(new Date())?'החודש: '+monthCount(new Date())+' אימונים':'כל האימונים שלך')+'</span></button>';
     h += '</div>';
     app.innerHTML = h;
     bind("b-cal", openCal);
@@ -383,7 +394,8 @@
       var key = y+"-"+pad(m+1)+"-"+pad(d), w = L[key];
       var cls = 'cal-d'+(w?' on':'')+(key===todayKey?' today':'');
       var lab = w ? '<span class="cal-w">'+(w.length>1?'1+2':'אימון '+(w[0]+1))+'</span>' : '';
-      cells += '<div class="'+cls+'"><span class="cal-n">'+d+'</span>'+lab+'</div>';
+      var future = key > todayKey;
+      cells += '<button class="'+cls+(future?' future':'')+'"'+(future?' disabled':' data-day="'+key+'"')+'><span class="cal-n">'+d+'</span>'+lab+'</button>';
     }
     var cnt = monthCount(base);
     var h = '<div class="screen">'+
@@ -395,12 +407,45 @@
         '<button class="cal-arrow" id="c-next" aria-label="חודש הבא"'+(calOff>=0?' disabled':'')+'>←</button>'+
       '</div>'+
       '<div class="cal-grid grow">'+cells+'</div>'+
+      '<div class="cal-hint fixed">שכחת לסמן? לחץ על היום כדי להוסיף אימון</div>'+
       '<div class="cal-sum fixed">'+(cnt ? 'החודש התאמנת <b>'+cnt+'</b> '+(cnt===1?'פעם':'פעמים')+' 💪' : 'עוד אין אימונים בחודש הזה')+'</div>'+
       '</div>';
     app.innerHTML = h;
     bind("c-back", closeCal);
     bind("c-prev", function(){ calOff--; render(); });
+    app.querySelectorAll("[data-day]").forEach(function(b){ b.onclick = function(){ openDay(b.getAttribute("data-day")); }; });
     bind("c-next", function(){ if(calOff < 0){ calOff++; render(); } });
+  }
+
+  var HEB_D = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+  function openDay(key){
+    var p = key.split("-"), dt = new Date(+p[0], +p[1]-1, +p[2]);
+    var cur = (root.log && root.log[key]) || [];
+    var btns = '';
+    WORKOUTS.forEach(function(W,k){
+      var on = cur.indexOf(k) > -1;
+      btns += '<button class="day-tg'+(on?' on':'')+'" data-tg="'+k+'"><span class="tg-box">'+(on?CHECK(26):'')+'</span>'+esc(W.title)+'</button>';
+    });
+    openLayer('<div class="overlay confirm" id="ov"><div class="box" role="dialog">'+
+      '<p>יום '+HEB_D[dt.getDay()]+', '+dt.getDate()+' ב'+HEB_M[dt.getMonth()]+'</p>'+
+      '<div class="day-q">איזה אימון עשית?</div>'+
+      '<div class="stack">'+btns+'<button class="btn btn-green" id="d-ok">שמור</button></div></div></div>');
+    layer.querySelectorAll("[data-tg]").forEach(function(b){
+      b.onclick = function(){
+        var k = +b.getAttribute("data-tg"), i = cur.indexOf(k);
+        if(i > -1) cur.splice(i,1); else cur.push(k);
+        cur.sort();
+        b.classList.toggle("on", cur.indexOf(k) > -1);
+        b.querySelector(".tg-box").innerHTML = cur.indexOf(k) > -1 ? CHECK(26) : '';
+      };
+    });
+    function done(){
+      if(!root.log || typeof root.log !== "object") root.log = {};
+      if(cur.length) root.log[key] = cur; else delete root.log[key];
+      save(); closeLayer(); render();
+    }
+    document.getElementById("d-ok").onclick = done;
+    document.getElementById("ov").onclick = function(ev){ if(ev.target.id === "ov") done(); };
   }
 
   function goPick(){ root.pick = true; if(st.screen === "ex") st.screen = "home"; save(); render(); }
