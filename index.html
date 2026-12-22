@@ -63,6 +63,19 @@
   .wc-st{font-size:clamp(18px,2.7vh,21px);font-weight:900;background:var(--soft);border-radius:999px;padding:5px 16px}
   .wc-st.go{background:var(--blue-soft);color:#1d4ed8}
   .wc-st.done{background:var(--green);color:#fff}
+  .cal-nav{display:flex;align-items:center;gap:10px}
+  .cal-arrow{width:58px;height:52px;border-radius:14px;background:var(--soft);font-size:26px;font-weight:900}
+  .cal-arrow:disabled{opacity:.3}
+  .cal-title{flex:1;text-align:center;font-size:clamp(24px,3.8vh,30px);font-weight:900}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:auto;grid-auto-rows:1fr;gap:4px}
+  .cal-h{display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;color:var(--muted);min-height:0}
+  .cal-d{border-radius:12px;background:#f8fafc;border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;overflow:hidden}
+  .cal-d.empty{background:none;border:none}
+  .cal-n{font-size:clamp(17px,2.8vh,22px);font-weight:900;line-height:1}
+  .cal-d.on{background:var(--green);border-color:var(--green);color:#fff}
+  .cal-w{font-size:clamp(11px,1.8vh,14px);font-weight:800;line-height:1.1;text-align:center;margin-top:2px}
+  .cal-d.today{border:3px solid var(--blue)}
+  .cal-sum{text-align:center;font-size:clamp(19px,2.9vh,23px);font-weight:800;background:var(--green-soft);border-radius:14px;padding:10px}
   .section-label{font-size:18px;color:var(--muted);font-weight:800;margin:0 2px}
   .st-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:8px}
   .st-item{display:flex;align-items:center;gap:10px;width:100%;height:100%;min-height:0;padding:6px 10px;
@@ -226,7 +239,7 @@
     return r2;
   }
   useWorkout(root.w || 0);
-  root.pick = (st.screen !== "ex");
+  root.pick = (st.screen !== "ex"); root.view = null;
   function save(){ try{ localStorage.setItem(KEY, JSON.stringify(root)); }catch(e){} }
   function isDone(i){ return st.done.indexOf(i) > -1; }
   function doneCount(){ return st.done.length; }
@@ -279,7 +292,7 @@
     if(typeof st.choice[i] !== "number") st.choice[i] = 0;
     buzz();
     var nx = nextUndone(i);
-    if(nx === null){ st.screen = "fin"; st.hist = []; save(); render(); window.scrollTo(0,0); }
+    if(nx === null){ logToday(root.w); st.screen = "fin"; st.hist = []; save(); render(); window.scrollTo(0,0); }
     else go(nx);
   }
   function resetAll(){
@@ -328,8 +341,10 @@
            '<span class="wc-n">'+names+'</span>'+ status +
            '</button>';
     });
+    h += '<button class="btn btn-outline fixed" id="b-cal"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg> היומן שלי'+(monthCount(new Date())?' · '+monthCount(new Date())+' אימונים החודש':'')+'</button>';
     h += '</div>';
     app.innerHTML = h;
+    bind("b-cal", openCal);
     app.querySelectorAll("[data-w]").forEach(function(b){
       b.onclick = function(){
         useWorkout(+b.getAttribute("data-w")); root.pick = false;
@@ -338,6 +353,56 @@
       };
     });
   }
+  /* ---------- training log (calendar) ---------- */
+  var HEB_M = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
+  function pad(n){ return (n<10?"0":"")+n; }
+  function dkey(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function logToday(k){
+    if(!root.log || typeof root.log !== "object") root.log = {};
+    var key = dkey(new Date()), arr = root.log[key] || [];
+    if(arr.indexOf(k) < 0) arr.push(k);
+    arr.sort(); root.log[key] = arr;
+  }
+  function monthCount(d){
+    var pre = d.getFullYear()+"-"+pad(d.getMonth()+1)+"-", c = 0, L = root.log || {};
+    Object.keys(L).forEach(function(k){ if(k.indexOf(pre) === 0) c += L[k].length; });
+    return c;
+  }
+  var calOff = 0, calFrom = null;
+  function openCal(){ calOff = 0; calFrom = {pick:root.pick, screen:st.screen}; root.view = "cal"; render(); }
+  function closeCal(){ root.view = null; render(); }
+  function calView(){
+    var now = new Date(), base = new Date(now.getFullYear(), now.getMonth()+calOff, 1);
+    var y = base.getFullYear(), m = base.getMonth();
+    var first = base.getDay(), days = new Date(y, m+1, 0).getDate();
+    var todayKey = dkey(now), L = root.log || {};
+    var cells = '';
+    ["א","ב","ג","ד","ה","ו","ש"].forEach(function(n){ cells += '<div class="cal-h">'+n+'</div>'; });
+    for(var b=0;b<first;b++) cells += '<div class="cal-d empty"></div>';
+    for(var d=1; d<=days; d++){
+      var key = y+"-"+pad(m+1)+"-"+pad(d), w = L[key];
+      var cls = 'cal-d'+(w?' on':'')+(key===todayKey?' today':'');
+      var lab = w ? '<span class="cal-w">'+(w.length>1?'1+2':'אימון '+(w[0]+1))+'</span>' : '';
+      cells += '<div class="'+cls+'"><span class="cal-n">'+d+'</span>'+lab+'</div>';
+    }
+    var cnt = monthCount(base);
+    var h = '<div class="screen">'+
+      '<div class="topbar fixed"><button class="back" id="c-back"><span aria-hidden="true">→</span> חזרה</button></div>'+
+      '<h1 class="home-title fixed">היומן שלי</h1>'+
+      '<div class="cal-nav fixed">'+
+        '<button class="cal-arrow" id="c-prev" aria-label="חודש קודם">→</button>'+
+        '<div class="cal-title">'+HEB_M[m]+' '+y+'</div>'+
+        '<button class="cal-arrow" id="c-next" aria-label="חודש הבא"'+(calOff>=0?' disabled':'')+'>←</button>'+
+      '</div>'+
+      '<div class="cal-grid grow">'+cells+'</div>'+
+      '<div class="cal-sum fixed">'+(cnt ? 'החודש התאמנת <b>'+cnt+'</b> '+(cnt===1?'פעם':'פעמים')+' 💪' : 'עוד אין אימונים בחודש הזה')+'</div>'+
+      '</div>';
+    app.innerHTML = h;
+    bind("c-back", closeCal);
+    bind("c-prev", function(){ calOff--; render(); });
+    bind("c-next", function(){ if(calOff < 0){ calOff++; render(); } });
+  }
+
   function goPick(){ root.pick = true; if(st.screen === "ex") st.screen = "home"; save(); render(); }
 
   function tabsHTML(){
@@ -445,10 +510,11 @@
       '<div class="fin-count fixed">'+N+' מתוך '+N+' תחנות הושלמו</div>'+
       '<ul class="sum grow">'+items+'</ul>'+
       '<button class="btn btn-green fixed" id="b-again">אפס והתחל מחדש</button>'+
-      '<button class="link fixed" id="b-fhome">לבחירת אימון</button>'+
+      '<div class="row2 fixed"><button class="link" id="b-fcal">📅 ליומן שלי</button><button class="link" id="b-fhome">לבחירת אימון</button></div>'+
       '</div>';
     bind("b-again", resetAll);
     bind("b-fhome", goPick);
+    bind("b-fcal", openCal);
   }
 
   /* ---------- layers ---------- */
@@ -492,7 +558,8 @@
   function render(){
     if(st.screen === "ex" && (st.cur === null || !STATIONS[st.cur])) st.screen = "home";
     if(st.screen === "fin" && doneCount() < N) st.screen = "home";
-    if(root.pick) pickView();
+    if(root.view === "cal") calView();
+    else if(root.pick) pickView();
     else if(st.screen === "ex") exView();
     else if(st.screen === "fin") finView();
     else homeView();
